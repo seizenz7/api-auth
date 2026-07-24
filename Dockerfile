@@ -1,5 +1,5 @@
 # --- Builder Stage ---
-FROM golang:1.22-alpine AS builder
+FROM golang:1.25.7-alpine AS builder
 
 # Install ca-certificates & git jika dibutuhkan oleh go mod download
 RUN apk add --no-cache git ca-certificates
