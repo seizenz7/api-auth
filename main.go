@@ -75,7 +75,9 @@ func main() {
 
 	app := &App{db: db}
 	if err := app.migrate(); err != nil {
-		log.Fatal(err)
+		log.Printf("WARNING: database migration skipped or failed: %v", err)
+	} else {
+		log.Printf("database migration completed successfully")
 	}
 
 	mux := http.NewServeMux()

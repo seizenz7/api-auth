@@ -1,93 +1,230 @@
-# api-auth
+# API Auth - Core Banking Syariah
 
+Microservice autentikasi untuk sistem Core Banking Syariah. Ditulis dalam Go (Golang) dengan pendekatan *zero-framework* (hanya menggunakan standard library `net/http`). Service ini mengelola login, validasi sesi, dan logout untuk seluruh portal (admin maupun mobile).
 
+---
 
-## Getting started
+## Fitur Utama
 
-To make it easy for you to get started with GitLab, here's a list of recommended next steps.
+- **Login:** Autentikasi user berdasarkan username dan password (SHA-256 hash). Mengembalikan session token dengan masa berlaku 12 jam.
+- **Validasi Sesi (`/api/auth/me`):** Memverifikasi Bearer Token dan mengembalikan informasi user yang sedang aktif, termasuk `customer_id` jika user memiliki role `CUSTOMER`.
+- **Logout:** Menghapus session token dari database untuk mengakhiri sesi pengguna.
+- **Health Check:** Endpoint `/health` yang memverifikasi koneksi database, cocok digunakan sebagai Kubernetes liveness/readiness probe.
+- **Auto-Migrate:** Secara otomatis membuat database dan menjalankan migrasi skema dari file `schema.sql` saat aplikasi pertama kali dijalankan.
+- **CORS Middleware:** Mendukung cross-origin request dari portal frontend (admin dan mobile).
 
-Already a pro? Just edit this README.md and make it your own. Want to make it easy? [Use the template at the bottom](#editing-this-readme)!
+---
 
-## Add your files
+## Teknologi Yang Digunakan
 
-* [Create](https://docs.gitlab.com/user/project/repository/web_editor/#create-a-file) or [upload](https://docs.gitlab.com/user/project/repository/web_editor/#upload-a-file) files
-* [Add files using the command line](https://docs.gitlab.com/topics/git/add_files/#add-files-to-a-git-repository) or push an existing Git repository with the following command:
+- **Bahasa:** Go 1.22
+- **HTTP Server:** `net/http` (standard library, tanpa framework eksternal)
+- **Database Driver:** `github.com/go-sql-driver/mysql` v1.8.1
+- **Database:** MySQL / MariaDB
+- **Autentikasi:** Session-based token (random 32-byte hex), disimpan di tabel `sessions`
+- **Password Hashing:** SHA-256
+
+---
+
+## Struktur File
 
 ```
-cd existing_repo
-git remote add origin https://gitlab.com/dibimbing-final-project/core-banking-syariah/api-auth.git
-git branch -M main
-git push -uf origin main
+api-auth/
+├── main.go          # Seluruh logika aplikasi (routes, handlers, middleware, migrasi)
+├── go.mod           # Go module definition & dependencies
+├── .env             # Konfigurasi environment lokal
+└── README.md        # Dokumentasi
 ```
 
-## Integrate with your tools
+---
 
-* [Set up project integrations](https://gitlab.com/dibimbing-final-project/core-banking-syariah/api-auth/-/settings/integrations)
+## Konfigurasi Environment Variables
 
-## Collaborate with your team
+Buat file `.env` di direktori `api-auth/` atau set variabel lingkungan secara langsung. Berikut daftar variabel yang didukung:
 
-* [Invite team members and collaborators](https://docs.gitlab.com/user/project/members/)
-* [Create a new merge request](https://docs.gitlab.com/user/project/merge_requests/creating_merge_requests/)
-* [Automatically close issues from merge requests](https://docs.gitlab.com/user/project/issues/managing_issues/#closing-issues-automatically)
-* [Enable merge request approvals](https://docs.gitlab.com/user/project/merge_requests/approvals/)
-* [Set auto-merge](https://docs.gitlab.com/user/project/merge_requests/auto_merge/)
+| Variabel | Default | Deskripsi |
+|---|---|---|
+| `AUTH_PORT` | `8101` | Port HTTP server yang digunakan |
+| `DB_HOST` | `127.0.0.1` | Hostname database MySQL |
+| `DB_PORT` | `3306` | Port database MySQL |
+| `DB_USER` | `root` | Username database |
+| `DB_PASSWORD` | `root` | Password database |
+| `DB_NAME` | `core_banking_syariah` | Nama database yang digunakan |
+| `SCHEMA_PATH` | *(auto-detect)* | Path ke file `schema.sql` untuk migrasi. Jika tidak diset, akan mencari di `../database/schema.sql` atau `database/schema.sql` |
 
-## Test and Deploy
+Contoh file `.env`:
 
-Use the built-in continuous integration in GitLab.
+```env
+AUTH_PORT=8101
+DB_HOST=127.0.0.1
+DB_PORT=3306
+DB_USER=root
+DB_PASSWORD=root
+DB_NAME=core_banking_syariah
+```
 
-* [Get started with GitLab CI/CD](https://docs.gitlab.com/ci/quick_start/)
-* [Analyze your code for known vulnerabilities with Static Application Security Testing (SAST)](https://docs.gitlab.com/user/application_security/sast/)
-* [Deploy to Kubernetes, Amazon EC2, or Amazon ECS using Auto Deploy](https://docs.gitlab.com/topics/autodevops/requirements/)
-* [Use pull-based deployments for improved Kubernetes management](https://docs.gitlab.com/user/clusters/agent/)
-* [Set up protected environments](https://docs.gitlab.com/ci/environments/protected_environments/)
+---
 
-***
+## Panduan Setup & Instalasi
 
-# Editing this README
+Langkah-langkah untuk menjalankan proyek di lingkungan lokal:
 
-When you're ready to make this README your own, just edit this file and use the handy template below (or feel free to structure it however you want - this is just a starting point!). Thanks to [makeareadme.com](https://www.makeareadme.com/) for this template.
+### 1. Prasyarat (Prerequisites)
+- **Go** versi 1.22 atau lebih baru
+- **MySQL** atau **MariaDB** yang sudah berjalan dan dapat diakses
+- File `schema.sql` yang berisi skema database (biasanya berada di `../database/schema.sql` relatif terhadap direktori `api-auth`)
 
-## Suggestions for a good README
+### 2. Pindah ke Direktori Proyek
+```bash
+cd api-auth
+```
 
-Every project is different, so consider which of these sections apply to yours. The sections used in the template are suggestions for most open source projects. Also keep in mind that while a README can be too long and detailed, too long is better than too short. If you think your README is too long, consider utilizing another form of documentation rather than cutting out information.
+### 3. Unduh Dependencies
+```bash
+go mod download
+```
 
-## Name
-Choose a self-explaining name for your project.
+### 4. Siapkan File `.env`
+Buat file `.env` atau set environment variable sesuai konfigurasi database Anda (lihat tabel di atas).
 
-## Description
-Let people know what your project can do specifically. Provide context and add a link to any reference visitors might be unfamiliar with. A list of Features or a Background subsection can also be added here. If there are alternatives to your project, this is a good place to list differentiating factors.
+### 5. Jalankan Aplikasi
+```bash
+go run main.go
+```
 
-## Badges
-On some READMEs, you may see small images that convey metadata, such as whether or not all the tests are passing for the project. You can use Shields to add some to your README. Many services also have instructions for adding a badge.
+Jika berhasil, akan muncul log:
+```
+api-auth listening on :8101
+```
 
-## Visuals
-Depending on what you are making, it can be a good idea to include screenshots or even a video (you'll frequently see GIFs rather than actual videos). Tools like ttygif can help, but check out Asciinema for a more sophisticated method.
+> [!NOTE]
+> Saat pertama kali dijalankan, aplikasi akan otomatis membuat database (jika belum ada) dan menjalankan migrasi skema dari `schema.sql`.
 
-## Installation
-Within a particular ecosystem, there may be a common way of installing things, such as using Yarn, NuGet, or Homebrew. However, consider the possibility that whoever is reading your README is a novice and would like more guidance. Listing specific steps helps remove ambiguity and gets people to using your project as quickly as possible. If it only runs in a specific context like a particular programming language version or operating system or has dependencies that have to be installed manually, also add a Requirements subsection.
+---
 
-## Usage
-Use examples liberally, and show the expected output if you can. It's helpful to have inline the smallest example of usage that you can demonstrate, while providing links to more sophisticated examples if they are too long to reasonably include in the README.
+## API Endpoints
 
-## Support
-Tell people where they can go to for help. It can be any combination of an issue tracker, a chat room, an email address, etc.
+### `GET /health`
+Health check endpoint. Mengembalikan status koneksi database.
 
-## Roadmap
-If you have ideas for releases in the future, it is a good idea to list them in the README.
+**Response (200):**
+```json
+{ "status": "ok", "service": "api-auth" }
+```
 
-## Contributing
-State if you are open to contributions and what your requirements are for accepting them.
+**Response (503 - DB unreachable):**
+```json
+{ "status": "error", "service": "api-auth", "db": "error message" }
+```
 
-For people who want to make changes to your project, it's helpful to have some documentation on how to get started. Perhaps there is a script that they should run or some environment variables that they need to set. Make these steps explicit. These instructions could also be useful to your future self.
+---
 
-You can also document commands to lint the code or run tests. These steps help to ensure high code quality and reduce the likelihood that the changes inadvertently break something. Having instructions for running tests is especially helpful if it requires external setup, such as starting a Selenium server for testing in a browser.
+### `POST /api/auth/login`
+Melakukan autentikasi user dan mengembalikan session token.
 
-## Authors and acknowledgment
-Show your appreciation to those who have contributed to the project.
+**Request Body:**
+```json
+{
+  "username": "admin",
+  "password": "Admin123!"
+}
+```
 
-## License
-For open source projects, say how it is licensed.
+**Response (200):**
+```json
+{
+  "token": "a1b2c3d4e5f6...",
+  "user": {
+    "id": 1,
+    "username": "admin",
+    "role": "ADMIN"
+  }
+}
+```
 
-## Project status
-If you have run out of energy or time for your project, put a note at the top of the README saying that development has slowed down or stopped completely. Someone may choose to fork your project or volunteer to step in as a maintainer or owner, allowing your project to keep going. You can also make an explicit request for maintainers.
+Untuk user dengan role `CUSTOMER`, response akan menyertakan `customer_id`:
+```json
+{
+  "token": "a1b2c3d4e5f6...",
+  "user": {
+    "id": 2,
+    "username": "nasabah001",
+    "role": "CUSTOMER",
+    "customer_id": 1
+  }
+}
+```
+
+**Response (401):**
+```json
+{ "error": "invalid username or password" }
+```
+
+---
+
+### `GET /api/auth/me`
+Mengambil data user berdasarkan session token yang aktif.
+
+**Header:**
+```
+Authorization: Bearer <token>
+```
+
+**Response (200):**
+```json
+{
+  "id": 1,
+  "username": "admin",
+  "role": "ADMIN"
+}
+```
+
+**Response (401):**
+```json
+{ "error": "invalid or expired token" }
+```
+
+---
+
+### `GET /api/auth/logout`
+Menghapus sesi pengguna dari database.
+
+**Header:**
+```
+Authorization: Bearer <token>
+```
+
+**Response (200):**
+```json
+{ "status": "ok" }
+```
+
+---
+
+## Panduan Pengujian
+
+### Pengujian dengan cURL
+
+**Login:**
+```bash
+curl -X POST http://localhost:8101/api/auth/login \
+  -H "Content-Type: application/json" \
+  -d '{"username":"admin","password":"Admin123!"}'
+```
+
+**Cek user aktif:**
+```bash
+curl http://localhost:8101/api/auth/me \
+  -H "Authorization: Bearer <token-dari-login>"
+```
+
+**Logout:**
+```bash
+curl http://localhost:8101/api/auth/logout \
+  -H "Authorization: Bearer <token-dari-login>"
+```
+
+**Health check:**
+```bash
+curl http://localhost:8101/health
+```
