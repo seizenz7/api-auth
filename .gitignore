@@ -1,0 +1,9 @@
+# Test binary
+*.test
+
+# Output of go build
+*.out
+
+# Environment variables
+.env
+.env.*
