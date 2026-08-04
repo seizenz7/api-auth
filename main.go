@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"log"
+	"log/slog"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -55,6 +56,9 @@ func dbConfig() (string, string) {
 }
 
 func main() {
+	// Setup slog dengan format JSON ke stdout
+	slog.SetDefault(slog.New(slog.NewJSONHandler(os.Stdout, nil)))
+
 	base, dsn := dbConfig()
 	serverDB, err := sql.Open("mysql", base)
 	if err != nil {
@@ -75,9 +79,9 @@ func main() {
 
 	app := &App{db: db}
 	if err := app.migrate(); err != nil {
-		log.Printf("WARNING: database migration skipped or failed: %v", err)
+		slog.Warn("database migration skipped or failed", slog.String("error", err.Error()))
 	} else {
-		log.Printf("database migration completed successfully")
+		slog.Info("database migration completed successfully")
 	}
 
 	mux := http.NewServeMux()
@@ -87,8 +91,8 @@ func main() {
 	mux.HandleFunc("/api/auth/logout", app.logout)
 
 	port := env("AUTH_PORT", "8101")
-	log.Printf("api-auth listening on :%s", port)
-	log.Fatal(http.ListenAndServe(":"+port, cors(mux)))
+	slog.Info("api-auth listening", slog.String("port", port))
+	log.Fatal(http.ListenAndServe(":"+port, loggingMiddleware("api-auth", cors(mux))))
 }
 
 func (a *App) migrate() error {
@@ -241,6 +245,34 @@ func randomToken(n int) (string, error) {
 		return "", err
 	}
 	return hex.EncodeToString(b), nil
+}
+
+// responseWriter membungkus http.ResponseWriter untuk menangkap status code
+type responseWriter struct {
+	http.ResponseWriter
+	statusCode int
+}
+
+func (rw *responseWriter) WriteHeader(code int) {
+	rw.statusCode = code
+	rw.ResponseWriter.WriteHeader(code)
+}
+
+// loggingMiddleware mencatat setiap HTTP request sebagai satu baris JSON ke stdout
+func loggingMiddleware(service string, next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		start := time.Now()
+		rw := &responseWriter{ResponseWriter: w, statusCode: http.StatusOK}
+		next.ServeHTTP(rw, r)
+		slog.Info("http request",
+			slog.String("service", service),
+			slog.String("method", r.Method),
+			slog.String("path", r.URL.Path),
+			slog.Int("status", rw.statusCode),
+			slog.Int64("latency_ms", time.Since(start).Milliseconds()),
+			slog.String("remote_addr", r.RemoteAddr),
+		)
+	})
 }
 
 func cors(next http.Handler) http.Handler {
