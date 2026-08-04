@@ -18,6 +18,8 @@ import (
 	_ "github.com/go-sql-driver/mysql"
 )
 
+const serviceName = "api-auth"
+
 type App struct{ db *sql.DB }
 
 type LoginRequest struct {
@@ -91,8 +93,8 @@ func main() {
 	mux.HandleFunc("/api/auth/logout", app.logout)
 
 	port := env("AUTH_PORT", "8101")
-	slog.Info("api-auth listening", slog.String("port", port))
-	log.Fatal(http.ListenAndServe(":"+port, loggingMiddleware("api-auth", cors(mux))))
+	slog.Info(serviceName+" listening", slog.String("port", port))
+	log.Fatal(http.ListenAndServe(":"+port, loggingMiddleware(serviceName, cors(mux))))
 }
 
 func (a *App) migrate() error {
@@ -143,10 +145,10 @@ func firstLine(s string) string {
 
 func (a *App) health(w http.ResponseWriter, r *http.Request) {
 	if err := a.db.Ping(); err != nil {
-		writeJSON(w, http.StatusServiceUnavailable, map[string]any{"status": "error", "service": "api-auth", "db": err.Error()})
+		writeJSON(w, http.StatusServiceUnavailable, map[string]any{"status": "error", "service": serviceName, "db": err.Error()})
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"status": "ok", "service": "api-auth"})
+	writeJSON(w, http.StatusOK, map[string]any{"status": "ok", "service": serviceName})
 }
 
 func (a *App) login(w http.ResponseWriter, r *http.Request) {
@@ -258,20 +260,43 @@ func (rw *responseWriter) WriteHeader(code int) {
 	rw.ResponseWriter.WriteHeader(code)
 }
 
-// loggingMiddleware mencatat setiap HTTP request sebagai satu baris JSON ke stdout
+// loggingMiddleware mencatat setiap HTTP request sebagai satu baris JSON ke stdout.
+// Log level disesuaikan dengan status code:
+//   - 2xx/3xx → Info  (request normal)
+//   - 4xx     → Warn  (client error, bukan bug server)
+//   - 5xx     → Error (server error, harus diinvestigasi)
+//
+// Khusus /health: log di-suppress jika status 2xx untuk menghindari noise
+// dari Kubernetes/load-balancer probe yang berjalan setiap beberapa detik.
+// Jika /health mengembalikan non-2xx, tetap di-log agar tidak terlewat.
 func loggingMiddleware(service string, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		start := time.Now()
 		rw := &responseWriter{ResponseWriter: w, statusCode: http.StatusOK}
 		next.ServeHTTP(rw, r)
-		slog.Info("http request",
+
+		// Suppress successful health check logs (probe noise suppression)
+		if r.URL.Path == "/health" && rw.statusCode < 400 {
+			return
+		}
+
+		attrs := []any{
 			slog.String("service", service),
 			slog.String("method", r.Method),
 			slog.String("path", r.URL.Path),
 			slog.Int("status", rw.statusCode),
 			slog.Int64("latency_ms", time.Since(start).Milliseconds()),
 			slog.String("remote_addr", r.RemoteAddr),
-		)
+		}
+
+		switch {
+		case rw.statusCode >= 500:
+			slog.Error("http request", attrs...)
+		case rw.statusCode >= 400:
+			slog.Warn("http request", attrs...)
+		default:
+			slog.Info("http request", attrs...)
+		}
 	})
 }
 
